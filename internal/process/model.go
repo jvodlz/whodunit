@@ -1,8 +1,10 @@
-/* Package process describes processes and how they are related. */
+// Package process describes processes and how they are related.
 package process
 
 import "time"
 
+// Field holds a process detail that may be unknown.
+// Contents are private, so callers must go through its methods.
 type Field[T any] struct {
 	value  T
 	known  bool
@@ -19,6 +21,7 @@ func Unknown[T any](reason string) Field[T] {
 	return Field[T]{reason: reason}
 }
 
+// Get returns the value and whether it is known.
 func (field Field[T]) Get() (T, bool) {
 	return field.value, field.known
 }
