@@ -4,9 +4,9 @@ package process
 import "time"
 
 type Field[T any] struct {
-	value 	T
-	known 	bool
-	reason 	string
+	value  T
+	known  bool
+	reason string
 }
 
 // Observed returns a field holding a value that was read successfully. Fields are private.
@@ -30,11 +30,11 @@ func (field Field[T]) Reason() string {
 
 // Info describes one process at the moment it was inspected.
 type Info struct {
-	PID			uint32
-	PPID 		uint32
-	Name 		string
-	Created 	Field[time.Time]
-	Path 		Field[string]
+	PID         uint32
+	PPID        uint32
+	Name        string
+	Created     Field[time.Time]
+	Path        Field[string]
 	CommandLine Field[string]
-	User 		Field[string]
+	User        Field[string]
 }
