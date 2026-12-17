@@ -12,11 +12,16 @@ var ErrNotFound = errors.New("process not found")
 type StopReason string
 
 const (
-	StopRoot         StopReason = "reached a process with no parent"
+	// StopRoot means we reached a process with no parent.
+	StopRoot StopReason = "reached a process with no parent"
+	// StopParentExited means the recorded parent could not be found.
 	StopParentExited StopReason = "parent is no longer running"
-	StopPIDReused    StopReason = "parent PID now belongs to a newer process"
-	StopCycle        StopReason = "parent PIDs form a loop"
-	StopDepth        StopReason = "maximum depth reached"
+	// StopPIDReused means the parent PID now belongs to a newer process.
+	StopPIDReused StopReason = "parent PID now belongs to a newer process"
+	// StopCycle means the parent PIDs lead back to a process already seen.
+	StopCycle StopReason = "parent PIDs form a loop"
+	// StopDepth means the chain was longer than we are willing to follow.
+	StopDepth StopReason = "maximum depth reached"
 )
 
 const maxDepth = 64
@@ -24,7 +29,7 @@ const maxDepth = 64
 // Link is one process in a chain.
 type Link struct {
 	Info     Info
-	Verified bool // Confirm process is parent of previous link
+	Verified bool // Confirm process is parent of previous link.
 }
 
 // Chain is a process followed by its ancestors.
@@ -33,6 +38,7 @@ type Chain struct {
 	Stop  StopReason
 }
 
+// Lookup finds a process by PID and reports whether it exists.
 type Lookup func(pid uint32) (Info, bool)
 
 // Ancestry follows parent PIDs upwards, starting at pid.
