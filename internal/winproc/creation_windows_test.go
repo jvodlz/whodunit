@@ -49,3 +49,18 @@ func TestCreationField_StartedAtSnapshot(t *testing.T) {
 		t.Errorf("created = %v, want %v", got, snapshotTaken)
 	}
 }
+
+// TestCreationField_ZeroStartTime asserts that a missing start time
+// is reported as unknown with a reason, not as an observed fact.
+func TestCreationField_ZeroStartTime(t *testing.T) {
+	snapshotTaken := time.Now()
+
+	field := creationField(time.Time{}, snapshotTaken)
+
+	if _, known := field.Get(); known {
+		t.Error("known = true, want false")
+	}
+	if field.Reason() == "" {
+		t.Error("reason is empty, want an explanation")
+	}
+}
