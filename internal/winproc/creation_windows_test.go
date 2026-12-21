@@ -3,6 +3,8 @@ package winproc
 import (
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 func TestCreationField_StartedBeforeSnapshot(t *testing.T) {
@@ -62,5 +64,29 @@ func TestCreationField_ZeroStartTime(t *testing.T) {
 	}
 	if field.Reason() == "" {
 		t.Error("reason is empty, want an explanation")
+	}
+}
+
+// TestCreationTimeFromFiletime_KnownValue asserts that a Windows time
+// is converted to the exact moment
+func TestCreationTimeFromFiletime_KnownValue(t *testing.T) {
+	filetime := windows.Filetime{HighDateTime: 0x019DB1DE, LowDateTime: 0xD5D71681}
+	want := time.Unix(1, 100)
+
+	got := creationTimeFromFiletime(filetime)
+
+	if !got.Equal(want) {
+		t.Errorf("time = %v, want %v", got, want)
+	}
+}
+
+// TestCreationTimeFromFiletime_Empty asserts that an empty
+// Windows time converts to Go's zero time
+
+func TestCreationTimeFromFiletime_Empty(t *testing.T) {
+	got := creationTimeFromFiletime(windows.Filetime{})
+
+	if !got.IsZero() {
+		t.Errorf("time = %v, want the zero time", got)
 	}
 }
