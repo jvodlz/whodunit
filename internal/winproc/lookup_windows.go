@@ -25,7 +25,6 @@ func NewLookup() (process.Lookup, error) {
 		if !found {
 			return process.Info{}, false
 		}
-		info.Created = readCreationField(pid, snapshotTaken)
-		return info, true
+		return readDetails(info, snapshotTaken), true
 	}, nil
 }
