@@ -1,0 +1,53 @@
+package winproc
+
+import (
+	"time"
+
+	"github.com/jvodlz/whodunit/internal/process"
+	"golang.org/x/sys/windows"
+)
+
+// pathBufferSize holdes the longest path Windows can return (UTF-16 units)
+const pathBufferSize = 32768
+
+// readDeatils opens the process once and returns info with the
+// details that are read from the running process filled in
+func readDetails(info process.Info, snapshotTaken time.Time) process.Info {
+	const (
+		unreadableTime = "start time could not be read"
+		unreadablePath = "path could not be read"
+		unconfirmed    = "path not reported because the start time is unknown"
+	)
+
+	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, info.PID)
+	if err != nil {
+		info.Created = process.Unknown[time.Time](unreadableTime)
+		info.Path = process.Unknown[string](unreadablePath)
+		return info
+	}
+	defer func() { _ = windows.CloseHandle(handle) }()
+
+	var creation, exit, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(handle, &creation, &exit, &kernel, &user); err != nil {
+		info.Created = process.Unknown[time.Time](unreadableTime)
+		info.Path = process.Unknown[string](unreadablePath)
+		return info
+	}
+
+	info.Created = creationField(creationTimeFromFiletime(creation), snapshotTaken)
+	if _, known := info.Created.Get(); !known {
+		// PID may belong to a different process, so could its path
+		info.Path = process.Unknown[string](unconfirmed)
+		return info
+	}
+
+	buffer := make([]uint16, pathBufferSize)
+	size := uint32(pathBufferSize)
+	if err := windows.QueryFullProcessImageName(handle, 0, &buffer[0], &size); err != nil {
+		info.Path = process.Unknown[string](unreadablePath)
+		return info
+	}
+
+	info.Path = process.Observed(windows.UTF16ToString(buffer[:size]))
+	return info
+}
