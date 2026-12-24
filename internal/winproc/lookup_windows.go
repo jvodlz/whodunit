@@ -6,10 +6,11 @@ import (
 	"github.com/jvodlz/whodunit/internal/process"
 )
 
-// NewLookup takes a snapshot of the running process
-// Returns a process.Lookup. Every call to the returned function sees the same state
+// NewLookup takes a snapshot of the running process returns a process.Lookup
+// List of processes are fixed at time of snapshot
+// Start time is read when a process is looked up
 func NewLookup() (process.Lookup, error) {
-	processes, _, err := snapshot()
+	processes, snapshotTaken, err := snapshot()
 	if err != nil {
 		return nil, fmt.Errorf("build process lookup: %w", err)
 	}
@@ -21,6 +22,10 @@ func NewLookup() (process.Lookup, error) {
 
 	return func(pid uint32) (process.Info, bool) {
 		info, found := byPID[pid]
-		return info, found
+		if !found {
+			return process.Info{}, false
+		}
+		info.Created = readCreationField(pid, snapshotTaken)
+		return info, true
 	}, nil
 }

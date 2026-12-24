@@ -45,3 +45,21 @@ func TestNewLookup_UnknownPID(t *testing.T) {
 		t.Error("found = true, want false")
 	}
 }
+
+// TestNewLookup_ReadsStartTime asserts that the lookup returns a known
+// start time for the running test process
+func TestNewLookup_ReadsStartTime(t *testing.T) {
+	lookup, err := NewLookup()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	info, found := lookup(windows.GetCurrentProcessId())
+	if !found {
+		t.Fatal("current process not found, want found")
+	}
+
+	if _, known := info.Created.Get(); !known {
+		t.Errorf("start time known = false (reason %q), want true", info.Created.Reason())
+	}
+}
