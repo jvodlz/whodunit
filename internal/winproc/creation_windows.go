@@ -28,3 +28,22 @@ func creationTimeFromFiletime(filetime windows.Filetime) time.Time {
 	}
 	return time.Unix(0, filetime.Nanoseconds())
 }
+
+// readCreationField reads the start time of the process with the give PID
+// and checks it against the time the process list was taken
+func readCreationField(pid uint32, snapshotTaken time.Time) process.Field[time.Time] {
+	const unreadable = "start time could not be read"
+
+	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return process.Unknown[time.Time](unreadable)
+	}
+	defer func() { _ = windows.CloseHandle(handle) }()
+
+	var creation, exit, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(handle, &creation, &exit, &kernel, &user); err != nil {
+		return process.Unknown[time.Time](unreadable)
+	}
+
+	return creationField(creationTimeFromFiletime(creation), snapshotTaken)
+}
