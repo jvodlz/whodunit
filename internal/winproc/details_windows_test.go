@@ -2,6 +2,7 @@ package winproc
 
 import (
 	"math"
+	"os"
 	"testing"
 	"time"
 
@@ -9,8 +10,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// TestReadDetails_OwnProcess asserts that the start time of the
-// running test is known, not after the snapshot, and within the last day
+// TestReadDetails_OwnProcess asserts that the running test process
+// has a plausible start time and a path pointing to the test executable
 func TestReadDetails_OwnProcess(t *testing.T) {
 	snapshotTaken := time.Now()
 
@@ -26,6 +27,27 @@ func TestReadDetails_OwnProcess(t *testing.T) {
 	if age := snapshotTaken.Sub(created); age > 24*time.Hour {
 		t.Errorf("age = %v, want at most 24h", age)
 	}
+
+	path, known := info.Path.Get()
+	if !known {
+		t.Fatalf("path known = false (reason %q), want true", info.Path.Reason())
+	}
+
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatalf("find test executable: %v", err)
+	}
+	wantFile, err := os.Stat(executable)
+	if err != nil {
+		t.Fatalf("stat test executable: %v", err)
+	}
+	gotFile, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat reported path: %v", err)
+	}
+	if !os.SameFile(gotFile, wantFile) {
+		t.Errorf("path = %q, want the file %q", path, executable)
+	}
 }
 
 // TestReadDetails_UnknownPID asserts that a PID with no process
@@ -38,6 +60,13 @@ func TestReadDetails_UnknownPID(t *testing.T) {
 	}
 	if info.Created.Reason() == "" {
 		t.Error("start time reason is empty, want an explanation")
+	}
+
+	if _, known := info.Path.Get(); known {
+		t.Error("path known = true, want false")
+	}
+	if info.Path.Reason() == "" {
+		t.Error("path reason is empty, want an explanation")
 	}
 }
 
@@ -53,5 +82,12 @@ func TestReadDetails_StartedAfterSnapshot(t *testing.T) {
 	}
 	if info.Created.Reason() == "" {
 		t.Error("start time reason is empty, want an explanation")
+	}
+
+	if _, known := info.Path.Get(); known {
+		t.Error("path known = true, want false")
+	}
+	if info.Path.Reason() == "" {
+		t.Error("path reason is empty, want an explanation")
 	}
 }
