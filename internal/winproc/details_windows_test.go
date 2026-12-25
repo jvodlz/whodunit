@@ -3,6 +3,7 @@ package winproc
 import (
 	"math"
 	"os"
+	"os/user"
 	"testing"
 	"time"
 
@@ -48,6 +49,18 @@ func TestReadDetails_OwnProcess(t *testing.T) {
 	if !os.SameFile(gotFile, wantFile) {
 		t.Errorf("path = %q, want the file %q", path, executable)
 	}
+
+	gotUser, known := info.User.Get()
+	if !known {
+		t.Fatalf("user known = false (reason %q), want true", info.User.Reason())
+	}
+	current, err := user.Current()
+	if err != nil {
+		t.Fatalf("find current user: %v", err)
+	}
+	if gotUser != current.Username {
+		t.Errorf("user = %q, want %q", gotUser, current.Username)
+	}
 }
 
 // TestReadDetails_UnknownPID asserts that a PID with no process
@@ -68,10 +81,17 @@ func TestReadDetails_UnknownPID(t *testing.T) {
 	if info.Path.Reason() == "" {
 		t.Error("path reason is empty, want an explanation")
 	}
+
+	if _, known := info.User.Get(); known {
+		t.Error("user known = true, want false")
+	}
+	if info.User.Reason() == "" {
+		t.Error("user reason is empty, want an explanation")
+	}
 }
 
 // TestReadDetails_StartedAfterSnapshot asserts that a process that
-// started after the snapshot has na unknown start time
+// started after the snapshot has an unknown start time
 func TestReadDetails_StartedAfterSnapshot(t *testing.T) {
 	snapshotTaken := time.Now().Add(-time.Hour)
 
@@ -89,5 +109,12 @@ func TestReadDetails_StartedAfterSnapshot(t *testing.T) {
 	}
 	if info.Path.Reason() == "" {
 		t.Error("path reason is empty, want an explanation")
+	}
+
+	if _, known := info.User.Get(); known {
+		t.Error("user known = true, want false")
+	}
+	if info.User.Reason() == "" {
+		t.Error("user reason is empty, want an explanation")
 	}
 }
