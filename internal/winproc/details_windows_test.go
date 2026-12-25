@@ -91,7 +91,7 @@ func TestReadDetails_UnknownPID(t *testing.T) {
 }
 
 // TestReadDetails_StartedAfterSnapshot asserts that a process that
-// started after the snapshot has na unknown start time
+// started after the snapshot has an unknown start time
 func TestReadDetails_StartedAfterSnapshot(t *testing.T) {
 	snapshotTaken := time.Now().Add(-time.Hour)
 

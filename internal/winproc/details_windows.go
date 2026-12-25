@@ -10,7 +10,7 @@ import (
 // pathBufferSize holds the longest path Windows can return (UTF-16 units)
 const pathBufferSize = 32768
 
-// readDeatils opens the process once and returns info with the
+// readDetails opens the process once and returns info with the
 // details that are read from the running process filled in
 func readDetails(info process.Info, snapshotTaken time.Time) process.Info {
 	const (
@@ -30,8 +30,8 @@ func readDetails(info process.Info, snapshotTaken time.Time) process.Info {
 	}
 	defer func() { _ = windows.CloseHandle(handle) }()
 
-	var creation, exit, kernel, user windows.Filetime
-	if err := windows.GetProcessTimes(handle, &creation, &exit, &kernel, &user); err != nil {
+	var creation, exit, kernel, userTime windows.Filetime
+	if err := windows.GetProcessTimes(handle, &creation, &exit, &kernel, &userTime); err != nil {
 		info.Created = process.Unknown[time.Time](unreadableTime)
 		info.Path = process.Unknown[string](unreadablePath)
 		info.User = process.Unknown[string](unreadableUser)
@@ -40,7 +40,7 @@ func readDetails(info process.Info, snapshotTaken time.Time) process.Info {
 
 	info.Created = creationField(creationTimeFromFiletime(creation), snapshotTaken)
 	if _, known := info.Created.Get(); !known {
-		// PID may belong to a different process, so could its path
+		// PID may belong to a different process, so could its path and user
 		info.Path = process.Unknown[string](unconfirmedPath)
 		info.User = process.Unknown[string](unconfirmedUser)
 		return info
