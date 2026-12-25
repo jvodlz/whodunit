@@ -61,6 +61,16 @@ func TestReadDetails_OwnProcess(t *testing.T) {
 	if gotUser != current.Username {
 		t.Errorf("user = %q, want %q", gotUser, current.Username)
 	}
+
+	gotCommandLine, known := info.CommandLine.Get()
+	if !known {
+		t.Fatalf("command line known = false (reason %q), want true", info.CommandLine.Reason())
+	}
+	// GetCommandLine is how a process asks Windows for its own command line
+	wantCommandLine := windows.UTF16PtrToString(windows.GetCommandLine())
+	if gotCommandLine != wantCommandLine {
+		t.Errorf("command line = %q, want %q", gotCommandLine, wantCommandLine)
+	}
 }
 
 // TestReadDetails_UnknownPID asserts that a PID with no process
@@ -87,6 +97,13 @@ func TestReadDetails_UnknownPID(t *testing.T) {
 	}
 	if info.User.Reason() == "" {
 		t.Error("user reason is empty, want an explanation")
+	}
+
+	if _, known := info.CommandLine.Get(); known {
+		t.Error("command line known = true, want false")
+	}
+	if info.CommandLine.Reason() == "" {
+		t.Error("command line reason is empty, want an explanation")
 	}
 }
 
@@ -116,5 +133,12 @@ func TestReadDetails_StartedAfterSnapshot(t *testing.T) {
 	}
 	if info.User.Reason() == "" {
 		t.Error("user reason is empty, want an explanation")
+	}
+
+	if _, known := info.CommandLine.Get(); known {
+		t.Error("command line known = true, want false")
+	}
+	if info.CommandLine.Reason() == "" {
+		t.Error("command line reason is empty, want an explanation")
 	}
 }
