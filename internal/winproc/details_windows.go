@@ -7,22 +7,25 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// pathBufferSize holdes the longest path Windows can return (UTF-16 units)
+// pathBufferSize holds the longest path Windows can return (UTF-16 units)
 const pathBufferSize = 32768
 
 // readDeatils opens the process once and returns info with the
 // details that are read from the running process filled in
 func readDetails(info process.Info, snapshotTaken time.Time) process.Info {
 	const (
-		unreadableTime = "start time could not be read"
-		unreadablePath = "path could not be read"
-		unconfirmed    = "path not reported because the start time is unknown"
+		unreadableTime  = "start time could not be read"
+		unreadablePath  = "path could not be read"
+		unreadableUser  = "user could not be read"
+		unconfirmedPath = "path not reported because the start time is unknown"
+		unconfirmedUser = "user not reported because the start time is unknown"
 	)
 
 	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, info.PID)
 	if err != nil {
 		info.Created = process.Unknown[time.Time](unreadableTime)
 		info.Path = process.Unknown[string](unreadablePath)
+		info.User = process.Unknown[string](unreadableUser)
 		return info
 	}
 	defer func() { _ = windows.CloseHandle(handle) }()
@@ -31,15 +34,20 @@ func readDetails(info process.Info, snapshotTaken time.Time) process.Info {
 	if err := windows.GetProcessTimes(handle, &creation, &exit, &kernel, &user); err != nil {
 		info.Created = process.Unknown[time.Time](unreadableTime)
 		info.Path = process.Unknown[string](unreadablePath)
+		info.User = process.Unknown[string](unreadableUser)
 		return info
 	}
 
 	info.Created = creationField(creationTimeFromFiletime(creation), snapshotTaken)
 	if _, known := info.Created.Get(); !known {
 		// PID may belong to a different process, so could its path
-		info.Path = process.Unknown[string](unconfirmed)
+		info.Path = process.Unknown[string](unconfirmedPath)
+		info.User = process.Unknown[string](unconfirmedUser)
 		return info
 	}
+
+	// Read user before the path, so failed path read doesn't skip it
+	info.User = readUser(handle)
 
 	buffer := make([]uint16, pathBufferSize)
 	size := uint32(pathBufferSize)
