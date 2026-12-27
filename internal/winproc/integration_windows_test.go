@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -150,5 +151,85 @@ func TestAncestry_ThreeGenerations(t *testing.T) {
 		if !link.Verified {
 			t.Errorf("link %d: not verified", index)
 		}
+	}
+}
+
+// TestNewLookup_KeepsSpacesAndAccents checks that a program path and arguments
+// containing spaces and é are read back unchanged
+func TestNewLookup_KeepsSpacesAndAccents(t *testing.T) {
+	// TempDir comes first: cleanups run in reverse, so the helper stops before removal
+	directory := filepath.Join(t.TempDir(), "folder with é")
+	if err := os.Mkdir(directory, 0o700); err != nil {
+		t.Fatalf("create folder: %v", err)
+	}
+	original, err := os.Executable()
+	if err != nil {
+		t.Fatalf("find test program: %v", err)
+	}
+	contents, err := os.ReadFile(original) //nolint:gosec // G304: reads this test program itself
+	if err != nil {
+		t.Fatalf("read test program: %v", err)
+	}
+	program := filepath.Join(directory, "helper é.exe")
+	if err := os.WriteFile(program, contents, 0o700); err != nil { //nolint:gosec // G306: the copy must be runnable
+		t.Fatalf("copy test program: %v", err)
+	}
+
+	// The grandchild role only waits, which is all this test needs
+	helper, err := helperCommand(roleGrandchild)
+	if err != nil {
+		t.Fatal(err)
+	}
+	helper.Path = program
+	helper.Args = []string{program, "two words", "café"}
+	input, err := helper.StdinPipe()
+	if err != nil {
+		t.Fatalf("create input pipe: %v", err)
+	}
+	if err := helper.Start(); err != nil {
+		t.Fatalf("start helper: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := input.Close(); err != nil {
+			t.Errorf("close input pipe: %v", err)
+		}
+		if err := helper.Wait(); err != nil {
+			t.Errorf("wait for helper: %v", err)
+		}
+	})
+
+	lookup, err := NewLookup()
+	if err != nil {
+		t.Fatalf("NewLookup: %v", err)
+	}
+	info, found := lookup(uint32(helper.Process.Pid)) //nolint:gosec // G115: a PID fits in 32 bits
+	if !found {
+		t.Fatal("helper not found")
+	}
+
+	path, known := info.Path.Get()
+	if !known {
+		t.Fatalf("path unknown: %s", info.Path.Reason())
+	}
+	wantFile, err := os.Stat(program)
+	if err != nil {
+		t.Fatalf("stat copy: %v", err)
+	}
+	gotFile, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat reported path %q: %v", path, err)
+	}
+	if !os.SameFile(wantFile, gotFile) {
+		t.Errorf("path = %q, want %q", path, program)
+	}
+
+	commandLine, known := info.CommandLine.Get()
+	if !known {
+		t.Fatalf("command line unknown: %s", info.CommandLine.Reason())
+	}
+	// Windows has one command line string, so Go quotes the arg with a space
+	wantArguments := ` "two words" café`
+	if !strings.HasSuffix(commandLine, wantArguments) {
+		t.Errorf("command line = %q, want it to end with %q", commandLine, wantArguments)
 	}
 }
