@@ -14,20 +14,24 @@ import (
 	"testing"
 
 	"github.com/jvodlz/whodunit/internal/process"
+	"golang.org/x/sys/windows"
 )
 
 const helperRoleVariable = "WHODUNIT_HELPER_ROLE"
 
 const (
-	roleChild      = "child"
-	roleGrandchild = "grandchild"
+	roleChild        = "child"
+	roleGrandchild   = "grandchild"
+	roleExitingChild = "exiting-child"
 )
 
 // TestMain runs a helper role if one was requested, and the tests otherwise
 func TestMain(m *testing.M) {
 	switch os.Getenv(helperRoleVariable) {
 	case roleChild:
-		os.Exit(runChild())
+		os.Exit(runChild(true))
+	case roleExitingChild:
+		os.Exit(runChild(false))
 	case roleGrandchild:
 		waitForInputToClose()
 		os.Exit(0)
@@ -48,8 +52,8 @@ func helperCommand(role string) (*exec.Cmd, error) {
 	return command, nil
 }
 
-// runChild starts the grandchild, reports its PID, and waits to be released
-func runChild() int {
+// runChild starts the grandchild, reports its PID, then exits or waits to be released
+func runChild(stayRunning bool) int {
 	grandchild, err := helperCommand(roleGrandchild)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -62,6 +66,10 @@ func runChild() int {
 		return 1
 	}
 	fmt.Println(grandchild.Process.Pid)
+
+	if !stayRunning {
+		return 0
+	}
 
 	waitForInputToClose()
 	if err := grandchild.Wait(); err != nil {
@@ -78,10 +86,10 @@ func waitForInputToClose() {
 
 // startFamily starts a child and a grandchild, returns their PIDs
 // and arranges for both to be stopped when the test ends
-func startFamily(t *testing.T) (childPID, grandchildPID uint32) {
+func startFamily(t *testing.T, childRole string) (childPID, grandchildPID uint32) {
 	t.Helper()
 
-	child, err := helperCommand(roleChild)
+	child, err := helperCommand(childRole)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +135,7 @@ func startFamily(t *testing.T) (childPID, grandchildPID uint32) {
 // TestAncestry_ThreeGenerations checks processes are traced in order.
 // from grandchild to child to this test. Both parent links verified
 func TestAncestry_ThreeGenerations(t *testing.T) {
-	childPID, grandchildPID := startFamily(t)
+	childPID, grandchildPID := startFamily(t, roleChild)
 
 	// Snapshot taken after helpers have started
 	lookup, err := NewLookup()
@@ -231,5 +239,49 @@ func TestNewLookup_KeepsSpacesAndAccents(t *testing.T) {
 	wantArguments := ` "two words" café`
 	if !strings.HasSuffix(commandLine, wantArguments) {
 		t.Errorf("command line = %q, want it to end with %q", commandLine, wantArguments)
+	}
+}
+
+// TestAncestry_ParentExited checks that the chain stops, says why when a parent
+// exited but its child is still running
+func TestAncestry_ParentExited(t *testing.T) {
+	childPID, grandchildPID := startFamily(t, roleExitingChild)
+
+	// Handle stays open until the test ends, even after the child exited
+	childHandle, err := windows.OpenProcess(windows.SYNCHRONIZE, false, childPID)
+	if err != nil {
+		t.Fatalf("open child: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := windows.CloseHandle(childHandle); err != nil {
+			t.Errorf("close child handle: %v", err)
+		}
+	})
+	const timeoutMilliseconds = 10_000
+	event, err := windows.WaitForSingleObject(childHandle, timeoutMilliseconds)
+	if err != nil {
+		t.Fatalf("wait for child to exit: %v", err)
+	}
+	if event != windows.WAIT_OBJECT_0 {
+		t.Fatalf("child did not exit in time: wait result %#x", event)
+	}
+
+	lookup, err := NewLookup()
+	if err != nil {
+		t.Fatalf("NewLookup: %v", err)
+	}
+	chain, err := process.Ancestry(grandchildPID, lookup)
+	if err != nil {
+		t.Fatalf("Ancestry: %v", err)
+	}
+
+	if len(chain.Links) != 1 {
+		t.Fatalf("got %d links, want only the grandchild", len(chain.Links))
+	}
+	if parentPID := chain.Links[0].Info.PPID; parentPID != childPID {
+		t.Errorf("recorded parent PID = %d, want %d", parentPID, childPID)
+	}
+	if chain.Stop != process.StopParentExited {
+		t.Errorf("stop = %q, want %q", chain.Stop, process.StopParentExited)
 	}
 }
