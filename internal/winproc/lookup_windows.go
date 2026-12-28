@@ -6,8 +6,8 @@ import (
 	"github.com/jvodlz/whodunit/internal/process"
 )
 
-// NewLookup takes a snapshot of the running process returns a process.Lookup
-// List of processes are fixed at time of snapshot
+// NewLookup takes a snapshot of the running processes, returns a process.Lookup
+// List of processes is fixed at time of snapshot
 // Details are read when a process is looked up
 func NewLookup() (process.Lookup, error) {
 	processes, snapshotTaken, err := snapshot()
